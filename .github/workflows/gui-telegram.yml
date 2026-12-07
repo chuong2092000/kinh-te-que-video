@@ -1,0 +1,39 @@
+name: Gui video qua Telegram
+
+on:
+  push:
+    branches: [video]
+    paths: ['**.mp4']
+
+permissions:
+  contents: read
+
+jobs:
+  gui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Gui video
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_TO }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+            echo "Thieu TELEGRAM_TOKEN hoac TELEGRAM_TO trong Secrets"; exit 1
+          fi
+          caption="$(git log -1 --format=%s)"
+          git -c core.quotePath=false diff-tree --no-commit-id --name-only -r --diff-filter=AM HEAD -- '*.mp4' > /tmp/ds.txt
+          cat /tmp/ds.txt
+          while IFS= read -r f; do
+            code=$(curl -sS -o /tmp/kq.json -w '%{http_code}' \
+              --form-string "chat_id=$CHAT" \
+              --form-string "caption=$caption | Xem xong vao app Claude nhan: dang" \
+              --form-string "supports_streaming=true" \
+              -F "video=@\"$f\";type=video/mp4" \
+              "https://api.telegram.org/bot$TOKEN/sendVideo")
+            echo "HTTP $code"
+            if [ "$code" != "200" ]; then jq -r '.description' /tmp/kq.json; exit 1; fi
+          done < /tmp/ds.txt
