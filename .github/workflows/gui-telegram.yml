@@ -37,5 +37,15 @@ jobs:
               -F "video=@\"$f\";type=video/mp4" \
               "https://api.telegram.org/bot$TOKEN/sendVideo")
             echo "HTTP $code"
-            if [ "$code" != "200" ]; then jq -r '.description' /tmp/kq.json; exit 1; fi
+            if [ "$code" != "200" ]; then
+              jq -r '.description' /tmp/kq.json
+              api="https://api.telegram.org/bot$TOKEN"
+              echo "Bot dang dung: @$(curl -sS "$api/getMe" | jq -r '.result.username')"
+              if [[ "$CHAT" =~ ^-?[0-9]+$ ]]; then echo "Id: chi gom so"; else echo "Id: co ky tu la hoac khoang trang"; fi
+              if [ "$CHAT" = "${TOKEN%%:*}" ]; then echo "Id: dang la Id cua chinh con bot"; fi
+              curl -sS "$api/getUpdates" > /tmp/up.json
+              echo "So tin nhan bot da nhan: $(jq '.result|length' /tmp/up.json)"
+              echo "Id khop voi nguoi da nhan bot: $(jq --arg c "$CHAT" '[.result[]|.message.chat.id|tostring]|index($c)!=null' /tmp/up.json)"
+              exit 1
+            fi
           done < /tmp/ds.txt
