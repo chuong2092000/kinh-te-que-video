@@ -1,0 +1,53 @@
+name: Gui noi dung xem truoc qua Telegram
+
+on:
+  push:
+    branches: [noi-dung]
+    paths: ['noi-dung/**.md']
+
+permissions:
+  contents: read
+
+jobs:
+  gui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Gui noi dung
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_TO }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+            echo "Thieu TELEGRAM_TOKEN hoac TELEGRAM_TO trong Secrets"; exit 1
+          fi
+          api="https://api.telegram.org/bot$TOKEN"
+          kiem_tra() {
+            echo "HTTP $1"
+            if [ "$1" != "200" ]; then jq -r '.description' /tmp/kq.json; exit 1; fi
+          }
+          git -c core.quotePath=false diff-tree --no-commit-id --name-only -r --diff-filter=AM HEAD -- 'noi-dung/*.md' > /tmp/ds.txt
+          cat /tmp/ds.txt
+          # Tin nhan = noi dung commit, bo cac dong ghi cong cuoi commit
+          git log -1 --format=%B | sed -E '/^(Co-Authored-By|Claude-Session):/Id' > /tmp/tin.txt
+          while IFS= read -r f; do
+            # Commit chi co 1 dong thi lay them cac tieu de trong file
+            if [ "$(grep -c . /tmp/tin.txt || true)" -le 1 ]; then
+              grep -E '^##? ' "$f" | sed -E 's/^#+ //' >> /tmp/tin.txt || true
+            fi
+            link="https://github.com/$GITHUB_REPOSITORY/blob/noi-dung/$f"
+            text="$(python3 -c 'import sys; print(open("/tmp/tin.txt", encoding="utf-8").read().strip()[:3000])')"
+            code=$(curl -sS -o /tmp/kq.json -w '%{http_code}' \
+              --form-string "chat_id=$CHAT" \
+              --form-string "text=$text"$'\n\n'"Doc day du: $link" \
+              "$api/sendMessage")
+            kiem_tra "$code"
+            code=$(curl -sS -o /tmp/kq.json -w '%{http_code}' \
+              --form-string "chat_id=$CHAT" \
+              -F "document=@\"$f\";type=text/markdown" \
+              "$api/sendDocument")
+            kiem_tra "$code"
+          done < /tmp/ds.txt
